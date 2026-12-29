@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<title>Бункер</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+body{margin:0;min-height:100vh;font:16px system-ui,sans-serif;color:#eee8d8;background:#252b27 url(fon.jpg) center/cover fixed}
+main{max-width:480px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 14px 40px}
+h1{font:900 44px Impact,'Arial Narrow',sans-serif;color:#f2b51d;text-align:center;letter-spacing:4px}
+section{background:#161a18ee;border:2px solid #596259;border-radius:6px;padding:12px;margin:10px 0}
+button,input{font:inherit;box-sizing:border-box;border-radius:6px;padding:11px;margin:4px 0;width:100%}
+button{background:#f2b51d;border:0;color:#171300;font-weight:700}
+button.s{background:#3c453e;color:#fff}
+input{background:#fff;border:0}
+.g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.g button{font-size:13px;padding:6px;overflow:hidden}.g b{display:block;font-size:26px}
+.out{opacity:.35}
+#qr{background:#fff;padding:10px;width:180px;margin:auto}
+</style></head><body><main id="app"></main>
+<script>
+const $=i=>document.getElementById(i), app=$('app');
+const pick=a=>a[Math.random()*a.length|0];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const AV=['🧑‍🚀','👷','🧑‍⚕️','🧑‍🌾','🧑‍🍳','🕵️','🧙','🥷'];
+const D={'Профессия':['Врач','Инженер','Фермер','Повар','Учитель','Электрик','Военный','Программист','Химик','Строитель','Блогер','Ветеринар','Сантехник','Психолог','Пилот','Швея'],
+'Возраст и пол':null,
+'Здоровье':['Полностью здоров','Астма','Плохое зрение','Сильный иммунитет','Аллергия на пыль','Боль в спине','Бессонница','Хромота'],
+'Хобби':['Рыбалка','Шахматы','Огород','Радиодело','Охота','Вязание','Гитара','Туризм'],
+'Характер':['Спокойный','Лидер','Паникёр','Добрый','Упрямый','Весельчак','Ворчун','Честный'],
+'Навык':['Первая помощь','Чинит генераторы','Стреляет из лука','Знает травы','Готовит из ничего','Водит грузовик','Варит мыло','Мирит людей'],
+'Факт':['Боится темноты','Выжил в лесу месяц','Храпит','Знает пять языков','Прячет мешок семян','Был старостой','Не умеет врать','Ест за двоих'],
+'Особая карта':['Отмени один голос против себя','Поменяйся здоровьем с любым игроком','Поменяйся профессией с любым игроком','Твой голос считается за два','Заставь игрока открыть ещё одну карту','Спаси игрока от изгнания']};
+const STORY=['Ядерная зима. Снаружи мороз, сидеть в бункере 3 года. Есть генератор и запас консервов.','Неизвестный вирус. Ждать 1 год. Есть медпункт, но мало лекарств.','Всемирный потоп. Ждать 2 года. Есть фильтры воды и теплица.','Падение астероида. Ждать 5 лет. Есть семена и инструменты.'];
+const cards=()=>{let c={};for(let k in D)c[k]=D[k]?pick(D[k]):(18+(Math.random()*53|0))+' лет, '+pick(['мужчина','женщина']);return c};
+
+let pid=load('pid')||Math.random().toString(36).slice(2,10);save('pid',pid);
+let host=false,S=null,V=null,conn,peer,conns={},inv=false,msg='',end=0;
+
+function home(){const k=new URLSearchParams(location.search).get('k')||'', old=load('game');
+app.innerHTML=`<h1>БУНКЕР</h1><section><input id="n" maxlength="14" placeholder="Твоё имя" value="${esc(load('name')||'')}">
+<button onclick="create()">Создать игру</button><input id="c" placeholder="Код комнаты" maxlength="5" value="${esc(k)}">
+<button class="s" onclick="join()">Присоединиться</button>${old?'<button class="s" onclick="resume()">Вернуться в свою комнату</button>':''}<p>${esc(msg)}</p></section>`}
+function me(){const n=$('n').value.trim();if(!n){msg='Сначала напиши имя';home();return}save('name',n);return{id:pid,name:n,av:pick(AV),open:{},out:false,used:false}}
+function create(){const p=me();if(!p)return;S={code:Math.random().toString(36).slice(2,7).toUpperCase(),phase:'lobby',players:[p],story:'',t:0};startHost()}
+function resume(){S=load('game');startHost()}
+function startHost(){host=true;app.innerHTML='<h1>Создаю комнату…</h1>';
+peer=new Peer('bunker-game-'+S.code);
+peer.on('open',sync);
+peer.on('connection',c=>c.on('data',m=>handle(m,c)));
+peer.on('disconnected',()=>peer.reconnect());
+peer.on('error',e=>{if(e.type!=='peer-unavailable'){msg='Нет связи, обнови страницу ('+e.type+')';host=false;home()}})}
+function join(){const p=me();if(!p)return;const code=$('c').value.trim().toUpperCase();if(!code)return;
+app.innerHTML='<h1>Подключаюсь…</h1>';if(peer)peer.destroy();peer=new Peer();
+const fail=t=>{msg=t;home()};
+peer.on('error',()=>fail('Комната не найдена. Проверь код и что хозяин в игре.'));
+peer.on('open',()=>{conn=peer.connect('bunker-game-'+code,{reliable:true});
+conn.on('open',()=>conn.send({t:'join',p}));
+conn.on('data',m=>{if(m.no)return fail(m.no);V=m;end=Date.now()+m.left*1000;draw()});
+conn.on('close',()=>fail('Связь потеряна. Нажми «Присоединиться» ещё раз.'))})}
+
+function handle(m,c){
+if(m.t==='join'){if(!S.players.some(p=>p.id===m.p.id)){
+ if(S.phase!=='lobby'||S.players.length>=16)return c.send({no:'Игра уже идёт или мест нет'});S.players.push(m.p)}
+ c.pid=m.p.id;conns[c.pid]=c}
+else act(c.pid,m);sync()}
+function act(id,m){const i=S.players.findIndex(p=>p.id===id),p=S.players[i];if(!p)return;
+if(m.t==='seat'&&S.phase==='lobby'&&S.players[m.i]){S.players[i]=S.players[m.i];S.players[m.i]=p}
+if(m.t==='av'&&AV.includes(m.v))p.av=m.v;
+if(S.phase==='game'&&!p.out){if(m.t==='open'&&m.k in D)p.open[m.k]=true;
+ if(m.t==='use'){p.used=true;p.open['Особая карта']=true}}}
+const send=m=>{if(host){act(pid,m);sync()}else conn.send(m)};
+function view(id){const left=Math.max(0,Math.round((S.t-Date.now())/1000));
+return{code:S.code,phase:S.phase,story:S.story,left,players:S.players.map(p=>({id:p.id,name:p.name,av:p.id===id?p.av:'',out:p.out,used:p.used,
+cards:p.cards&&Object.fromEntries(Object.entries(p.cards).filter(([k])=>p.id===id||p.open[k])),open:p.open}))}}
+function sync(){save('game',S);for(const id in conns)if(conns[id].open)conns[id].send(view(id));V=view(pid);end=Date.now()+V.left*1000;draw()}
+
+function start(){if(S.players.length<4)return;S.phase='game';S.story=pick(STORY);S.players.forEach(p=>{p.cards=cards();p.open={};p.out=p.used=false});sync()}
+function kick(i){S.players[i].out=!S.players[i].out;sync()}
+function timer(){S.t=Date.now()+60000;sync()}
+function lobby(){S.phase='lobby';sync()}
+
+function draw(){const P=V.players,my=P.find(p=>p.id===pid),n=P.length,seats=Math.floor(n/2),g=V.phase==='game';
+let h=`<h1>БУНКЕР</h1><section>Комната <b>${V.code}</b>. Игроков: ${n}, мест в бункере: ${seats}${g?`<p>${V.story}</p><b id="tm"></b>`:''}</section>`;
+if(!g&&host)h+='<section><div id="qr"></div></section>';
+h+=`<section>Стулья за столом${g?'':' (нажми, чтобы пересесть)'}<div class="g">`+P.map((p,i)=>`<button class="s ${p.out?'out':''}" ${g?'':`onclick="send({t:'seat',i:${i}})"`}><b>🪑</b>${esc(p.name)}</button>`).join('')+'</div></section>';
+if(!g){h+=`<section>Твой аватар (виден только тебе)<div class="g">`+AV.map(a=>`<button class="${a===my.av?'':'s'}" onclick="send({t:'av',v:'${a}'})"><b>${a}</b></button>`).join('')+'</div></section>';
+ h+=host?`<button onclick="start()" ${n<4?'disabled':''}>${n<4?'Нужно минимум 4 игрока':'Начать игру'}</button>`:'<section>Ждём, пока хозяин начнёт игру.</section>'}
+else{h+=`<button onclick="inv=!inv;draw()">🎒 Инвентарь</button>`;
+ if(inv)h+=`<section><b style="font-size:40px">${my.av}</b>`+Object.entries(my.cards).map(([k,v])=>{const sp=k==='Особая карта';
+  return`<p><small>${k}</small><br><b>${v}</b></p>`+(my.open[k]?'<small>Открыта всем</small>':my.out?'':`<button class="s" onclick="if(this.dataset.y)send({t:'${sp?'use':'open'}',k:'${k}'});else{this.dataset.y=1;this.textContent='Точно? Нажми ещё раз'}">${sp?'Использовать':'Открыть всем'}</button>`)}).join('')+'</section>';
+ h+=P.map((p,i)=>`<section class="${p.out?'out':''}"><b>${esc(p.name)}${p.out?' (изгнан)':''}</b><br>${Object.entries(p.cards).filter(([k])=>p.open[k]).map(([k,v])=>`${k}: ${v}`).join('<br>')||'Карты ещё закрыты'}${host?`<button class="s" onclick="kick(${i})">${p.out?'Вернуть':'Изгнать'}</button>`:''}</section>`).join('');
+ const alive=P.filter(p=>!p.out);if(alive.length<=seats)h+=`<section><b>В бункер попали: ${alive.map(p=>esc(p.name)).join(', ')}</b></section>`;
+ if(host)h+='<button onclick="timer()">Таймер 1 минута</button><button class="s" onclick="if(confirm(\'Закончить эту игру?\'))lobby()">Новая игра</button>'}
+app.innerHTML=h;tick();
+if($('qr'))new QRCode($('qr'),{text:location.origin+location.pathname+'?k='+V.code,width:180,height:180})}
+function tick(){const e=$('tm');if(e){const s=Math.max(0,Math.round((end-Date.now())/1000));e.textContent=s?'⏱ '+s+' сек':''}}
+setInterval(tick,500);home();
+</script></body></html>
