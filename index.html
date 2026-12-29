@@ -18,7 +18,24 @@ input{background:#fff;border:0}
 .g button{font-size:13px;padding:6px;overflow:hidden}.g b{display:block;font-size:26px}
 .out{opacity:.35}
 #qr{background:#fff;padding:10px;width:180px;margin:auto}
-</style></head><body><main id="app"></main>
+
+#bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+#bg i{position:absolute;display:block}
+.lamp{inset:-20% -20% auto;height:70%;background:radial-gradient(#ff3b2055,transparent 65%);animation:al 3s ease-in-out infinite}
+.hatch{width:130vmin;height:130vmin;left:calc(50% - 65vmin);top:calc(50% - 65vmin);border-radius:50%;box-sizing:border-box;border:6vmin solid #0006;background:repeating-conic-gradient(#0000 0 42deg,#0005 42deg 48deg);animation:turn 60s linear infinite}
+.tape{left:0;right:0;bottom:0;height:18px;background:repeating-linear-gradient(45deg,#f2b51d 0 20px,#111 20px 40px);background-size:57px 100%;animation:tape 2s linear infinite}
+.dust{width:4px;height:4px;border-radius:50%;background:#ffe9b0aa;bottom:-10px;animation:up linear infinite}
+h1{text-shadow:0 0 18px #f2b51d88;animation:al 4s infinite}
+button{transition:transform .12s,filter .12s}button:active{transform:scale(.94);filter:brightness(1.3)}
+.fresh section,.fresh>button{animation:in .45s both}.fresh section:nth-of-type(2){animation-delay:.1s}.fresh section:nth-of-type(3){animation-delay:.2s}
+.card{animation:flip .5s both;border-left:4px solid #f2b51d;padding-left:8px}
+.new{animation:glow 1s 3}
+.hint{border-color:#f2b51d}
+@keyframes al{50%{opacity:.55}}@keyframes turn{to{transform:rotate(1turn)}}@keyframes tape{to{background-position:57px 0}}
+@keyframes up{to{transform:translate(30px,-105vh)}}@keyframes in{from{opacity:0;transform:translateY(20px)}}
+@keyframes flip{from{opacity:0;transform:rotateX(90deg)}}@keyframes glow{50%{box-shadow:0 0 22px #f2b51d}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><div id="bg"><i class="lamp"></i><i class="hatch"></i><i class="tape"></i></div><main id="app"></main>
 <script>
 const $=i=>document.getElementById(i), app=$('app');
 const pick=a=>a[Math.random()*a.length|0];
@@ -37,13 +54,17 @@ const D={'Профессия':['Врач','Инженер','Фермер','По�
 const STORY=['Ядерная зима. Снаружи мороз, сидеть в бункере 3 года. Есть генератор и запас консервов.','Неизвестный вирус. Ждать 1 год. Есть медпункт, но мало лекарств.','Всемирный потоп. Ждать 2 года. Есть фильтры воды и теплица.','Падение астероида. Ждать 5 лет. Есть семена и инструменты.'];
 const cards=()=>{let c={};for(let k in D)c[k]=D[k]?pick(D[k]):(18+(Math.random()*53|0))+' лет, '+pick(['мужчина','женщина']);return c};
 
+for(let i=0;i<18;i++){const d=document.createElement('i');d.className='dust';d.style.cssText=`left:${Math.random()*100}%;animation-duration:${8+Math.random()*10}s;animation-delay:-${Math.random()*15}s`;$('bg').append(d)}
+let screen='',seen={};
+const fresh=x=>{app.className=x===screen?'':'fresh';screen=x};
+const hint=t=>`<section class="hint">👉 ${t}</section>`;
 let pid=load('pid')||Math.random().toString(36).slice(2,10);save('pid',pid);
 let host=false,S=null,V=null,conn,peer,conns={},inv=false,msg='',end=0;
 
 function home(){const k=new URLSearchParams(location.search).get('k')||'', old=load('game');
-app.innerHTML=`<h1>БУНКЕР</h1><section><input id="n" maxlength="14" placeholder="Твоё имя" value="${esc(load('name')||'')}">
+fresh('home');app.innerHTML=`<h1>БУНКЕР</h1>${hint('Один игрок жмёт «Создать игру», остальные вводят его код.')}<section><input id="n" maxlength="14" placeholder="Твоё имя" value="${esc(load('name')||'')}">
 <button onclick="create()">Создать игру</button><input id="c" placeholder="Код комнаты" maxlength="5" value="${esc(k)}">
-<button class="s" onclick="join()">Присоединиться</button>${old?'<button class="s" onclick="resume()">Вернуться в свою комнату</button>':''}<p>${esc(msg)}</p></section>`}
+<button class="s" onclick="join()">Присоединиться</button>${old?'<button class="s" onclick="resume()">Вернуться в свою комнату</button>':''}<p>${esc(msg)}</p></section><section><b>Как играть</b><p>1. Соберите от 4 человек.<br>2. Открывайте свои карты и доказывайте, что вы нужны в бункере.<br>3. Голосуйте, кого оставить снаружи.<br>4. Победили те, кто попал внутрь.</p></section>`}
 function me(){const n=$('n').value.trim();if(!n){msg='Сначала напиши имя';home();return}save('name',n);return{id:pid,name:n,av:pick(AV),open:{},out:false,used:false}}
 function create(){const p=me();if(!p)return;S={code:Math.random().toString(36).slice(2,7).toUpperCase(),phase:'lobby',players:[p],story:'',t:0};startHost()}
 function resume(){S=load('game');startHost()}
@@ -83,16 +104,17 @@ function kick(i){S.players[i].out=!S.players[i].out;sync()}
 function timer(){S.t=Date.now()+60000;sync()}
 function lobby(){S.phase='lobby';sync()}
 
-function draw(){const P=V.players,my=P.find(p=>p.id===pid),n=P.length,seats=Math.floor(n/2),g=V.phase==='game';
+function draw(){fresh(V.phase);const P=V.players,my=P.find(p=>p.id===pid),n=P.length,seats=Math.floor(n/2),g=V.phase==='game';
 let h=`<h1>БУНКЕР</h1><section>Комната <b>${V.code}</b>. Игроков: ${n}, мест в бункере: ${seats}${g?`<p>${V.story}</p><b id="tm"></b>`:''}</section>`;
+h+=hint(!g?(host?(n<4?'Дай друзьям код или QR. Нужно ещё игроков: '+(4-n):'Все в сборе? Жми «Начать игру».'):'Выбери аватар и жди начала.'):my.out?'Тебя изгнали. Наблюдай за игрой.':'Открой «Инвентарь», покажи одну карту и объясни, чем ты полезен. Потом голосуйте.');
 if(!g&&host)h+='<section><div id="qr"></div></section>';
 h+=`<section>Стулья за столом${g?'':' (нажми, чтобы пересесть)'}<div class="g">`+P.map((p,i)=>`<button class="s ${p.out?'out':''}" ${g?'':`onclick="send({t:'seat',i:${i}})"`}><b>🪑</b>${esc(p.name)}</button>`).join('')+'</div></section>';
 if(!g){h+=`<section>Твой аватар (виден только тебе)<div class="g">`+AV.map(a=>`<button class="${a===my.av?'':'s'}" onclick="send({t:'av',v:'${a}'})"><b>${a}</b></button>`).join('')+'</div></section>';
  h+=host?`<button onclick="start()" ${n<4?'disabled':''}>${n<4?'Нужно минимум 4 игрока':'Начать игру'}</button>`:'<section>Ждём, пока хозяин начнёт игру.</section>'}
 else{h+=`<button onclick="inv=!inv;draw()">🎒 Инвентарь</button>`;
  if(inv)h+=`<section><b style="font-size:40px">${my.av}</b>`+Object.entries(my.cards).map(([k,v])=>{const sp=k==='Особая карта';
-  return`<p><small>${k}</small><br><b>${v}</b></p>`+(my.open[k]?'<small>Открыта всем</small>':my.out?'':`<button class="s" onclick="if(this.dataset.y)send({t:'${sp?'use':'open'}',k:'${k}'});else{this.dataset.y=1;this.textContent='Точно? Нажми ещё раз'}">${sp?'Использовать':'Открыть всем'}</button>`)}).join('')+'</section>';
- h+=P.map((p,i)=>`<section class="${p.out?'out':''}"><b>${esc(p.name)}${p.out?' (изгнан)':''}</b><br>${Object.entries(p.cards).filter(([k])=>p.open[k]).map(([k,v])=>`${k}: ${v}`).join('<br>')||'Карты ещё закрыты'}${host?`<button class="s" onclick="kick(${i})">${p.out?'Вернуть':'Изгнать'}</button>`:''}</section>`).join('');
+  return`<p class="card"><small>${k}</small><br><b>${v}</b></p>`+(my.open[k]?'<small>Открыта всем</small>':my.out?'':`<button class="s" onclick="if(this.dataset.y)send({t:'${sp?'use':'open'}',k:'${k}'});else{this.dataset.y=1;this.textContent='Точно? Нажми ещё раз'}">${sp?'Использовать':'Открыть всем'}</button>`)}).join('')+'</section>';
+ h+=P.map((p,i)=>{const c=Object.keys(p.open).length,isNew=seen[p.id]!==undefined&&c>seen[p.id];seen[p.id]=c;return`<section class="${p.out?'out':''} ${isNew?'new':''}"><b>${esc(p.name)}${p.out?' (изгнан)':''}</b><br>${Object.entries(p.cards).filter(([k])=>p.open[k]).map(([k,v])=>`${k}: ${v}`).join('<br>')||'Карты ещё закрыты'}${host?`<button class="s" onclick="kick(${i})">${p.out?'Вернуть':'Изгнать'}</button>`:''}</section>`}).join('');
  const alive=P.filter(p=>!p.out);if(alive.length<=seats)h+=`<section><b>В бункер попали: ${alive.map(p=>esc(p.name)).join(', ')}</b></section>`;
  if(host)h+='<button onclick="timer()">Таймер 1 минута</button><button class="s" onclick="if(confirm(\'Закончить эту игру?\'))lobby()">Новая игра</button>'}
 app.innerHTML=h;tick();
