@@ -630,13 +630,11 @@ const langBar=()=>`<section class="raw">🌍<div class="g" style="grid-template-
 function setLang(c){const nm=$('n');if(nm&&nm.value.trim())save('name',nm.value.trim());lang=c;document.documentElement.lang=c;save('lang',c);V?draw():home()}
 function home(){V=null;const k=new URLSearchParams(location.search).get('k')||'', old=load('game4');
 fresh('home');app.innerHTML=`<h1>БУНКЕР</h1>${langBar()}${hint('Один игрок жмёт «Создать игру», остальные вводят его код.')}<section><input id="n" maxlength="14" placeholder="Твоё имя" value="${esc(load('name')||'')}">
-<button onclick="create()">Создать игру</button><button class="s" onclick="solo()">🤖 Тест в одиночку</button><input id="c" placeholder="Код комнаты" maxlength="5" value="${esc(k)}">
+<button onclick="create()">Создать игру</button><input id="c" placeholder="Код комнаты" maxlength="5" value="${esc(k)}">
 <button class="s" onclick="join()">Присоединиться</button>${old?'<button class="s" onclick="resume()">Вернуться в свою комнату</button>':''}<p>${esc(msg)}</p></section><section><b>Как играть</b><p>1. Соберите от 4 человек.<br>2. Открывайте свои карты и доказывайте, что вы нужны в бункере.<br>3. Голосуйте, кого оставить снаружи.<br>4. Победили те, кто попал внутрь.</p></section>`}
 function me(){const n=$('n').value.trim();if(!n){msg='Сначала напиши имя';home();return}save('name',n);return{id:pid,name:n,av:pick(AV),open:{},out:false,used:false}}
 function create(){const p=me();if(!p)return;S={code:newCode(),phase:'lobby',players:[p],story:'',t:0,room:'',seats:4,round:0,votes:{},voting:false,note:''};startHost()}
 function resume(){S=load('game4');startHost()}
-function solo(){if(!$('n').value.trim())$('n').value='Тестер';const p=me();host=true;
-S={code:'ТЕСТ',test:true,phase:'lobby',players:[p,...L('Бот Аня,Бот Макс,Бот Лена,Бот Олег,Бот Ира').map((name,i)=>({id:'bot'+i,name,av:'🤖',open:{},out:false,used:false}))],story:'',t:0,room:'Тестовая комната',seats:4,round:0,votes:{},voting:false,note:''};sync()}
 const newCode=()=>Math.random().toString(36).slice(2,7).toUpperCase();
 function startHost(){host=true;app.innerHTML='<h1>Создаю комнату…</h1>';openRoom()}
 function openRoom(){const me_=peer=new Peer('bunker-game-'+S.code);
@@ -734,8 +732,6 @@ let tab=0;
 function table(P,move){const n=P.length,d=Math.min(60,34+n*2);
 return`<div class="room ${n>10?'many':''}"><div class="tbl" style="width:${d}%;height:${d*.72}%"></div>`+P.map((p,i)=>{const a=Math.PI/2+i*2*Math.PI/n,x=50+(d/2+8)*Math.cos(a),y=56+(d*.36+9)*Math.sin(a);
 return`<button class="seat ${p.out?'out':''}" style="left:${x}%;top:${y}%;z-index:${Math.round(y)}" ${move?`onclick="send({t:'seat',i:${i}})"`:''}><i></i><span>${esc(p.name)}</span></button>`}).join('')+`</div>`}
-function bots(k){if(k>0&&S.players.length<16){let i=0;while(S.players.some(p=>p.id==='bot'+i))i++;S.players.push({id:'bot'+i,name:'Бот '+(i+1),av:'🤖',open:{},out:false,used:false})}
-if(k<0&&S.players.length>4){const j=S.players.map(p=>p.id.startsWith('bot')).lastIndexOf(true);S.players.splice(j,1)}sync()}
 const status=(P)=>`<section><b>${V.voting?'Кто проголосовал':'Готовность игроков'}</b>${P.filter(p=>!p.out).map(p=>`<div>${(V.voting?V.who.includes(p.id):p.ready)?'✅':'⏳'} ${esc(p.name)}${V.voting?(V.who.includes(p.id)?' — проголосовал':' — думает'):(p.ready?' — готов':' — не готов')}</div>`).join('')}</section>`;
 const SIL='<svg viewBox="0 0 60 70"><path d="M30 6c12 0 17 9 17 20s-7 19-17 19-17-8-17-19S18 6 30 6zM4 70c2-16 13-22 26-22s24 6 26 22z" fill="currentColor" fill-opacity=".22" stroke="currentColor"/><path d="M16 22h28v8H16z" fill="#000"/></svg>';
 function draw(){fresh(V.phase+V.round+V.voting+tab);const P=V.players,my=P.find(p=>p.id===pid),n=P.length,g=V.phase==='game',alive=P.filter(p=>!p.out),others=alive.filter(p=>p.id!==pid),live=g&&!my.out&&V.round<4;
@@ -746,7 +742,7 @@ const ready=live?`<button class="${my.ready?'s':''}" onclick="send({t:'ready'})"
 const ban=(t,w,sub)=>`<div class="ban">${t} <b>${w}</b></div><p class="sub">${sub}</p>`;
 let h=!g?ban('Сбор','команды','Ждём игроков за столом'):[ban('Ход','игры','Следите за этапом и временем'),'',ban('Все','игроки','Нажмите на игрока, чтобы увидеть открытые карты'),ban('Ваш','голос','Решайте, кто останется'),ban('Ещё','меню','Настройки игры')][tab];
 if(!g){for(const k in shown)delete shown[k];h+=head;if(host)h+=`<section><div id="qr"></div><input maxlength="24" placeholder="Название комнаты" value="${esc(V.room||'')}" onchange="send({t:'set',room:this.value})">Мест в бункере<div class="g">${[2,3,4,5].map(s=>`<button class="${s===V.seats?'':'s'}" onclick="send({t:'set',seats:${s}})">${s}</button>`).join('')}</div></section>`;
- h+=table(P,true)+(host&&V.code==='ТЕСТ'?`<section>Проверка стола<div class="g"><button class="s" onclick="bots(-1)">− бот</button><button class="s" onclick="bots(1)">+ бот</button></div></section>`:'')+avatars+langBar();
+ h+=table(P,true)+avatars+langBar();
  const need=Math.max(4,V.seats+1)-n;
  h+=host?`<button onclick="start()" ${need>0?'disabled':''}>${need>0?'Нужно ещё игроков: '+need:'Начать игру'}</button>`:hint('Ждём, пока хозяин начнёт игру.')}
 else if(tab===0){h+=head+table(P,false)+hint(V.round===4?'Игра окончена!':my.out?'Тебя изгнали. Наблюдай за игрой.':V.round<3?'Общайтесь, открывайте карты и жмите «Готов».':V.voting?'Идёт голосование.':'Идёт обсуждение. Нажмите «Готов», чтобы начать голосование.');
